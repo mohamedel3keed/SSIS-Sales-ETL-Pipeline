@@ -1,6 +1,6 @@
 # 🗄️ SSIS Sales Data Integration & Consolidation
 
-> **DecodeLabs Data Analytics — Batch 2026 | Milestone Project 3**
+
 
 An ETL pipeline built with **SQL Server Integration Services (SSIS)** that extracts sales transaction data from three distributors with different file formats, transforms and standardizes it, then loads it into a unified **Sales Data Warehouse** table.
 
@@ -105,9 +105,25 @@ A **Union All** transformation merges the three standardized data streams into a
 
 ---
 
-### Step 4 — Load (OLE DB Destination)
+### Step 4 — Aggregate (Uniqueness by Item Code)
 
-The merged, clean dataset is written to the **Sales Data Warehouse** table using an **OLE DB Destination** component.
+After the Union All, an **Aggregate** transformation is applied to enforce uniqueness per `Item Code` across all distributor records.
+
+Since the same item can appear multiple times across sources, the aggregation groups by `Item Code` and applies the following business rules:
+
+| Column | Aggregation | Reason |
+|--------|-------------|--------|
+| `Item Code` | `GROUP BY` | Unique key |
+| `Date` | `MAX(Date)` | Keep the most recent transaction date |
+| `Qty` | `SUM(Qty)` | Total quantity sold across all distributors |
+| `Val` | `SUM(Val)` | Total value across all distributors |
+| `Total Amount` | `SUM(Total Amount)` | Total sales amount across all distributors |
+
+---
+
+### Step 5 — Load (OLE DB Destination)
+
+The aggregated, deduplicated dataset is written to the **Sales Data Warehouse** table using an **OLE DB Destination** component.
 
 ---
 
@@ -117,34 +133,41 @@ The merged, clean dataset is written to the **Sales Data Warehouse** table using
 [Execute SQL Task: TRUNCATE TABLE]
             │
             ▼
-┌───────────────────────────────────┐
-│          DATA FLOW TASK           │
-│                                   │
-│  [Dist. 1 Flat File Source]       │
-│       │                           │
-│  [Derived Column: Fix Date]       │
-│       │                           │
-│  [Data Conversion: DT_DBDATE]     │
-│       │                           │
-│  [Derived Column: ABS + Total]    │
-│       │         ┌─────────────────┤
-│  [Dist. 2 Excel Source]           │
-│       │         │                 │
-│  [Data Conversion: DT_DBDATE]     │
-│       │         │                 │
-│  [Derived Column: ABS + Total]    │
-│       │         │   ┌─────────────┤
-│                 │   │ [Dist. 3 Excel Source]
-│                 │   │      │
-│                 │   │ [Data Conversion: DT_DBDATE]
-│                 │   │      │
-│                 │   │ [Derived Column: ABS + Total]
-│                 │   │      │
-│            [Union All]◄────┘
-│                 │
-│     [OLE DB Destination]          │
-│    (Sales Data Warehouse)         │
-└───────────────────────────────────┘
+┌────────────────────────────────────────┐
+│             DATA FLOW TASK             │
+│                                        │
+│  [Dist. 2 Excel Source]                │
+│       │                                │
+│  [Data Conversion: DT_DBDATE]          │
+│       │                                │
+│       │   [Dist. 3 Excel Source]       │
+│       │        │                       │
+│       │   [Data Conversion: DT_DBDATE] │
+│       │        │                       │
+│       │        │  [Dist. 1 Flat File]  │
+│       │        │       │               │
+│       │        │  [Derived Column:     │
+│       │        │   Fix Date String]    │
+│       │        │       │               │
+│       │        │  [Data Conversion:    │
+│       │        │   DT_DBDATE]          │
+│       │        │       │               │
+│       └────────┴───────┘               │
+│                 │                      │
+│           [Union All]                  │
+│                 │                      │
+│      [Derived Column 1:                │
+│       ABS(Qty), ABS(Val),              │
+│       Total Amount = ABS(Qty)*ABS(Val)]│
+│                 │                      │
+│          [Aggregate:                   │
+│           GROUP BY Item Code,          │
+│           MAX(Date), SUM(Qty),         │
+│           SUM(Val), SUM(Total Amount)] │
+│                 │                      │
+│      [OLE DB Destination]              │
+│      (Sales Data Warehouse)            │
+└────────────────────────────────────────┘
 ```
 
 ---
@@ -159,7 +182,7 @@ The merged, clean dataset is written to the **Sales Data Warehouse** table using
 | Flat File date stored as string | `SUBSTRING()` expression to extract year, month, day |
 | Negative Qty and Val values | `ABS()` applied in Derived Column transformation |
 | Total Amount still negative after ABS on columns | Updated expression to `ABS(Qty) * ABS(Val)` |
-| Stale data on re-run | Execute SQL Task to `TRUNCATE TABLE` before load |
+| Duplicate Item Codes across distributors | Aggregate transformation — GROUP BY Item Code with MAX/SUM rules |
 
 ---
 
@@ -169,7 +192,8 @@ The merged, clean dataset is written to the **Sales Data Warehouse** table using
 - Eliminated manual consolidation effort
 - Ensured data quality by removing invalid negative values
 - Added `Total Amount` as a calculated business metric for downstream reporting
-- Automated, repeatable pipeline that can be re-run on new data drops
+- Enforced uniqueness per `Item Code` using Aggregate transformation (MAX Date + SUM quantities/values)
+
 
 ---
 
@@ -179,8 +203,7 @@ The merged, clean dataset is written to the **Sales Data Warehouse** table using
 - **Microsoft SQL Server**
 - **Excel (.xlsx)** — source files
 - **Flat File (.csv / .txt)** — source file
-- **SSIS Components used:** Flat File Source, Excel Source, Data Conversion, Derived Column, Union All, OLE DB Destination, Execute SQL Task
+- **SSIS Components used:** Flat File Source, Excel Source, Data Conversion, Derived Column, Union All, **Aggregate**, OLE DB Destination, Execute SQL Task
 
 ---
 
-*DecodeLabs Data Analytics Batch 2026*
