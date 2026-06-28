@@ -2,7 +2,7 @@
 <BuildLog xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ProjectInfo>
     <Name>ssis_project_etl</Name>
-    <LastWriteTime>2026-06-28T16:59:23.0385023Z</LastWriteTime>
+    <LastWriteTime>2026-06-28T18:35:47.1996556Z</LastWriteTime>
     <LastKnownProtectionLevel>EncryptSensitiveWithUserKey</LastKnownProtectionLevel>
   </ProjectInfo>
   <LastBuildInfos>
@@ -13,7 +13,7 @@
     </ProjectBuildItemInfo>
     <ProjectBuildItemInfo>
       <Name>ssis_project_etl.dtsx</Name>
-      <LastWriteTime>2026-06-28T17:01:58.405891Z</LastWriteTime>
+      <LastWriteTime>2026-06-28T18:36:13.2525195Z</LastWriteTime>
       <LastKnownProtectionLevel>EncryptSensitiveWithUserKey</LastKnownProtectionLevel>
     </ProjectBuildItemInfo>
   </LastBuildInfos>
