@@ -1,69 +1,35 @@
 ````md
-# 🚀 SSIS Sales Data Integration & Data Cleansing ETL
+# 🚀 SSIS Sales ETL Pipeline
 
-An end-to-end ETL pipeline built using **SQL Server Integration Services (SSIS)** to consolidate sales data from multiple distributors into a single standardized SQL Server table.
-
----
-
-## 📌 Project Overview
-
-This project simulates a real-world Data Engineering scenario where sales data is received from multiple distributors in different formats and schemas.
-
-The ETL pipeline extracts, transforms, cleanses, and loads the data into a centralized SQL Server table that can be used for reporting and analytics.
+> An end-to-end ETL pipeline built with **SQL Server Integration Services (SSIS)** to integrate, cleanse, and standardize sales data from multiple sources into SQL Server.
 
 ---
 
-## 🏗️ Architecture
+## 📌 Overview
 
-```text
-                 Execute SQL Task
-             (TRUNCATE Destination Table)
-                       │
-                       ▼
-                Data Flow Task
-                       │
-        ┌──────────────┼──────────────┐
-        │              │              │
-        ▼              ▼              ▼
-   Excel Source    Excel Source   Flat File Source
-        │              │              │
-        ▼              ▼              ▼
- Data Conversion  Data Conversion  Derived Column
-        │              │              │
-        │              │      Rebuild Date String
-        │              │              ▼
-        │              │      Data Conversion
-        └──────────────┼──────────────┘
-                       ▼
-                   Union All
-                       ▼
-                Derived Column
-          (Data Cleansing + Business Logic)
-                       ▼
-               OLE DB Destination
-```
+This project demonstrates a complete ETL pipeline using **SSIS**.
+
+The goal is to consolidate sales data received from **three different distributors**, where each source has a different file format, schema, and date format.
+
+The pipeline extracts the data, standardizes it, performs data cleansing, calculates business metrics, and loads the final dataset into SQL Server.
 
 ---
 
-## 📷 Control Flow
+## 🛠 Tech Stack
 
-![Control Flow](images/Control%20Flow.png)
-
-The package starts with an **Execute SQL Task** that truncates the destination table before every execution, ensuring a clean full-load process.
-
-After that, the **Data Flow Task** performs all extraction, transformation, cleansing, and loading operations.
-
----
-
-## 📷 Data Flow
-
-![Data Flow](images/Data%20Flow%20Task.png)
+- SQL Server Integration Services (SSIS)
+- SQL Server
+- Excel Source
+- Flat File Source
+- Execute SQL Task
+- Data Conversion
+- Derived Column
+- Union All
+- OLE DB Destination
 
 ---
 
-# 📂 Source Systems
-
-The ETL process integrates data from **three different sources**.
+## 📂 Data Sources
 
 | Source | File Type |
 |---------|-----------|
@@ -73,51 +39,70 @@ The ETL process integrates data from **three different sources**.
 
 ---
 
-# ⚠️ Challenges
+## 🔄 ETL Workflow
 
-The incoming data contained several real-world data integration challenges.
-
-## 1️⃣ Different Schemas
-
-Each distributor used different column names for the same business concepts.
-
-Example:
-
-| Source | Quantity Column | Value Column |
-|---------|----------------|--------------|
-| Excel 1 | Qty | Sales |
-| Excel 2 | QTY | Value |
-| Flat File | Qty | Val |
-
-These columns were mapped into one standardized schema before loading.
+```text
+Execute SQL Task
+        │
+        ▼
+Read Excel Source 1
+        │
+Read Excel Source 2
+        │
+Read Flat File Source
+        │
+        ▼
+Data Type Conversion
+        │
+        ▼
+Date Standardization
+        │
+        ▼
+Union All
+        │
+        ▼
+Data Cleansing
+        │
+        ▼
+Calculate Total Amount
+        │
+        ▼
+Load into SQL Server
+```
 
 ---
 
-## 2️⃣ Different Date Formats
+## ⚙️ Transformations
 
-Each source stored dates differently.
+### Execute SQL Task
 
-Excel Source 1
+Before running the pipeline, the destination table is truncated to ensure a clean Full Load.
 
-```text
-10/7/2019
+```sql
+TRUNCATE TABLE dbo.Sales
 ```
 
-Excel Source 2
+---
 
-```text
-01-06-2019
-```
+### Data Conversion
 
-Flat File Source
+Used to standardize data types across all three sources.
 
-```text
-03062019
-```
+---
 
-The Excel sources were converted directly using **Data Conversion**.
+### Date Standardization
 
-The Flat File date was stored as a string, so a **Derived Column Transformation** was used to reconstruct the date into a SQL-compatible format.
+The three sources contained different date formats.
+
+| Source | Example |
+|--------|---------|
+| Excel | 10/7/2019 |
+| Excel | 01-06-2019 |
+| Flat File | 03062019 |
+
+The Flat File stored dates as strings.
+
+To solve this, a **Derived Column** transformation was used to rebuild the date.
 
 ```sql
 SUBSTRING(Date,5,4)
@@ -133,102 +118,76 @@ Result
 2019-06-03
 ```
 
-After rebuilding the value, the **Data Conversion** transformation successfully converted it to **DT_DBDATE**.
+After that, the value was converted to **DT_DBDATE** using Data Conversion.
 
 ---
 
-# 🔄 Transformations
+### Union All
 
-## ✅ Execute SQL Task
-
-Before loading the new data, the destination table is truncated.
-
-```sql
-TRUNCATE TABLE dbo.Sales
-```
-
-This guarantees a clean Full Load every time the package runs.
+Merged the three data sources into one unified dataset.
 
 ---
 
-## ✅ Data Conversion
+### Derived Column
 
-Used to standardize data types coming from different sources.
-
-Converted:
-
-- Date
-- Quantity
-- Value
-
-to SQL Server compatible data types.
-
----
-
-## ✅ Union All
-
-Merged the three transformed data streams into a single unified dataset.
-
----
-
-## ✅ Derived Column
-
-A new business metric called **Total Amount** was created.
-
-Initially:
+A business metric called **Total Amount** was created.
 
 ```text
-Total Amount = Qty * Val
+Total Amount = Qty × Val
 ```
 
 ---
 
-# 🧹 Data Cleansing
+## 🧹 Data Quality
 
-After loading the data, a data quality check revealed invalid records.
+After loading the data, a validation process revealed invalid records containing:
 
-Negative values existed in:
+- Negative Quantity
+- Negative Value
 
-- Quantity
-- Value
+This also produced negative **Total Amount** values.
 
-This produced negative **Total Amount** values, which are considered invalid business data.
-
-To resolve this issue, the **ABS()** function was applied.
-
-Quantity
+To improve data quality, the **ABS()** function was applied.
 
 ```text
 ABS(Qty)
-```
 
-Value
-
-```text
 ABS(Val)
 ```
 
-However, **Total Amount** was still being calculated using the original values.
+The Total Amount calculation was updated from
 
-The expression was updated to:
+```text
+Qty * Val
+```
+
+to
 
 ```text
 ABS(Qty) * ABS(Val)
 ```
 
-This ensured:
-
-- Positive Quantity
-- Positive Value
-- Positive Total Amount
-
-The final dataset successfully passed all data quality checks.
+This ensured that all business values are valid before loading.
 
 ---
 
-# 💾 Destination
+## 📷 Screenshots
 
-The cleaned and standardized dataset is loaded into SQL Server using **OLE DB Destination**.
+### Control Flow
+
+![Control Flow](images/Control%20Flow.png)
+
+---
+
+### Data Flow
+
+![Data Flow](images/Data%20Flow%20Task.png)
+
+---
+
+## 📦 Destination
+
+The final cleaned dataset is loaded into SQL Server using **OLE DB Destination**.
 
 Final Columns
 
@@ -240,78 +199,27 @@ Final Columns
 
 ---
 
-# 🛠️ Technologies Used
+## ✅ Results
 
-- SQL Server Integration Services (SSIS)
-- SQL Server
-- Excel Source
-- Flat File Source
-- Data Conversion
-- Derived Column
-- Union All
-- Execute SQL Task
-- OLE DB Destination
+- Integrated three heterogeneous data sources.
+- Standardized multiple schemas.
+- Unified different date formats.
+- Improved data quality by removing invalid negative values.
+- Calculated Total Amount during ETL.
+- Loaded a clean, analytics-ready dataset into SQL Server.
 
 ---
 
-# 📈 ETL Workflow
-
-```text
-Extract
-   │
-   ▼
-Standardize Schema
-   │
-   ▼
-Convert Data Types
-   │
-   ▼
-Standardize Date Formats
-   │
-   ▼
-Merge Sources
-   │
-   ▼
-Clean Invalid Data
-   │
-   ▼
-Calculate Total Amount
-   │
-   ▼
-Load into SQL Server
-```
-
----
-
-# ✅ Results
-
-✔ Consolidated data from three heterogeneous data sources.
-
-✔ Standardized different schemas.
-
-✔ Unified multiple date formats.
-
-✔ Cleaned invalid negative values.
-
-✔ Created a business metric (**Total Amount**) during ETL.
-
-✔ Loaded clean, analytics-ready data into SQL Server.
-
----
-
-# 📚 Key Learnings
-
-Throughout this project, I gained hands-on experience with:
+## 📚 What I Learned
 
 - Building end-to-end ETL pipelines using SSIS
 - Working with heterogeneous data sources
 - Data type standardization
-- Handling inconsistent date formats
-- Data cleansing using Derived Column transformations
-- Applying business rules during ETL
-- Performing data quality validation
-- Loading clean data into SQL Server
-- Implementing a Full Load strategy using Execute SQL Task
+- Handling multiple date formats
+- Data cleansing using Derived Column
+- Data Quality validation
+- Business rule implementation
+- Loading data into SQL Server
 
 ---
 
@@ -319,7 +227,7 @@ Throughout this project, I gained hands-on experience with:
 
 **Mohamed Elakeed**
 
-Aspiring Data Engineer passionate about building reliable ETL pipelines, data warehousing solutions, and scalable data platforms.
+Aspiring Data Engineer passionate about ETL, Data Warehousing, SQL Server, and building scalable data pipelines.
 
-Feel free to connect or provide feedback!
+⭐ If you found this project helpful, feel free to star the repository.
 ````
