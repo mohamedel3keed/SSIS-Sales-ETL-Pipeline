@@ -1,349 +1,186 @@
-````md
-<div align="center">
+# 🗄️ SSIS Sales Data Integration & Consolidation
 
-# 🚀 SSIS Sales ETL Pipeline
+> **DecodeLabs Data Analytics — Batch 2026 | Milestone Project 3**
 
-### End-to-End Sales Data Integration using SQL Server Integration Services (SSIS)
-
-Integrating data from multiple heterogeneous sources, standardizing schemas, cleansing invalid records, and loading analytics-ready data into SQL Server.
-
-![SQL Server](https://img.shields.io/badge/SQL%20Server-CC2927?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)
-![SSIS](https://img.shields.io/badge/SSIS-005C84?style=for-the-badge)
-![ETL](https://img.shields.io/badge/ETL-Pipeline-blue?style=for-the-badge)
-![Data Quality](https://img.shields.io/badge/Data-Quality-success?style=for-the-badge)
-![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
-
-</div>
+An ETL pipeline built with **SQL Server Integration Services (SSIS)** that extracts sales transaction data from three distributors with different file formats, transforms and standardizes it, then loads it into a unified **Sales Data Warehouse** table.
 
 ---
 
-# 📖 Project Overview
+## 📋 Business Requirement
 
-Organizations often receive data from multiple external systems where each source follows its own structure, naming conventions, and data formats.
-
-This project demonstrates a complete **ETL pipeline** built using **SQL Server Integration Services (SSIS)** that consolidates sales data from **three different distributors** into a single standardized SQL Server table.
-
-During the ETL process, the pipeline:
-
-- Extracts sales data from multiple file formats.
-- Standardizes different schemas.
-- Converts inconsistent date formats.
-- Cleans invalid business values.
-- Calculates business metrics.
-- Loads clean, analytics-ready data into SQL Server.
+The Sales and Data Analysis teams receive sales data from three distributors — each in a different file format, schema, and naming convention. The goal was to build an automated ETL solution that consolidates all sources into a single trusted table for reporting and analysis.
 
 ---
 
-# 🎯 Business Problem
+## 🗂️ Source Systems
 
-The Sales department receives transaction data from three different distributors.
-
-Each distributor provides sales data using a different file format and schema, making reporting and analysis difficult.
-
-The objective was to automate the integration process by building a reusable ETL pipeline capable of producing a single trusted sales dataset.
-
----
-
-# 🏗️ Solution Architecture
-
-```text
-                    Execute SQL Task
-                (TRUNCATE Destination Table)
-                           │
-                           ▼
-                     Data Flow Task
-                           │
-      ┌────────────────────┼────────────────────┐
-      │                    │                    │
-      ▼                    ▼                    ▼
- Excel Source 1      Excel Source 2      Flat File Source
-      │                    │                    │
-      ▼                    ▼                    ▼
- Data Conversion    Data Conversion     Derived Column
-      │                    │                    │
-      └────────────────────┼────────────────────┘
-                           ▼
-                    Date Standardization
-                           ▼
-                        Union All
-                           ▼
-                    Derived Column
-                (Business Transformations)
-                           ▼
-                  OLE DB Destination
-```
+| Source | Format | Key Columns |
+|--------|--------|-------------|
+| Distributor 1 | Flat File (.txt/.csv) | Customer Code, Item Code, **Date**, Qty, Val |
+| Distributor 2 | Excel (.xlsx) | Date, Item Code, Item Name, Product Line, Client Code, Client Name, Region, QTY, Sales |
+| Distributor 3 | Excel (.xlsx) | Client Code, Item Code, Item Name, Sales Type, **Date**, Quantity, Value |
 
 ---
 
-# ✨ Key Features
+## 🏁 Target Schema (Data Warehouse)
 
-- 📥 Read data from multiple heterogeneous sources.
-- 📊 Integrate Excel and Flat File datasets.
-- 📅 Standardize multiple date formats.
-- 🔄 Merge datasets using **Union All**.
-- 🧹 Improve data quality by cleansing invalid values.
-- ➕ Create business metrics during ETL.
-- 💾 Load standardized data into SQL Server.
-- ⚡ Perform a Full Load using Execute SQL Task.
-
----
-
-# 🛠️ Technologies Used
-
-| Category | Technology |
-|----------|------------|
-| ETL Tool | SQL Server Integration Services (SSIS) |
-| Database | SQL Server |
-| Source Files | Excel, Flat File (.txt) |
-| Destination | SQL Server Table |
-| Transformations | Data Conversion, Derived Column, Union All |
-| Control Flow | Execute SQL Task |
-| Destination Component | OLE DB Destination |
+| Column | Description |
+|--------|-------------|
+| `Item Code` | Unique product identifier |
+| `Date` | Standardized transaction date |
+| `Qty` | Quantity sold (absolute value) |
+| `Val` | Unit / sales value (absolute value) |
+| `Total Amount` | Derived metric — `ABS(Qty) × ABS(Val)` |
 
 ---
 
-# 📂 Source Systems
+## ⚙️ Pipeline Architecture
 
-| Source | File Type | Description |
-|---------|-----------|-------------|
-| Distributor 1 | Excel | Sales transactions |
-| Distributor 2 | Excel | Sales transactions |
-| Distributor 3 | Flat File | Sales transactions |
-
----
-
-````
-````md
-# ⚙️ ETL Process
-
-The ETL pipeline was designed to transform raw sales data from three different distributors into a single standardized dataset.
-
-### 1️⃣ Initialize Destination
-
-Before loading new data, an **Execute SQL Task** is executed to remove existing records from the destination table.
+### Step 0 — Pre-load Truncate
+An **Execute SQL Task** runs before the Data Flow to truncate the destination table, ensuring a clean load on every execution.
 
 ```sql
-TRUNCATE TABLE dbo.Sales
+TRUNCATE TABLE SalesDataWarehouse
 ```
 
-This ensures that every execution performs a clean **Full Load**.
+### Step 1 — Extract
+Three separate source connections are configured:
+- **Flat File Connection** → Distributor 1
+- **Excel Connection** → Distributor 2
+- **Excel Connection** → Distributor 3
 
 ---
 
-### 2️⃣ Extract Data
+### Step 2 — Transform
 
-Sales data is extracted from:
+#### 2a. Date Standardization
 
-- 📄 Excel Source 1
-- 📄 Excel Source 2
-- 📄 Flat File Source
+Each source had a different date format, which required different handling:
 
-Each source contains a different schema and different data formats.
+| Source | Raw Format | Example | Solution |
+|--------|-----------|---------|----------|
+| Distributor 2 | `MM/DD/YYYY` | `10/7/2019` | Data Conversion → `DT_DBDATE` |
+| Distributor 3 | `DD-MM-YYYY` | `01-06-2019` | Data Conversion → `DT_DBDATE` |
+| Distributor 1 | `DDMMYYYY` (string) | `03062019` | **Derived Column** → then Data Conversion |
 
----
+The Flat File date arrived as a plain string with no separators. A **Derived Column** transformation was used to parse it first:
 
-### 3️⃣ Standardize Data Types
-
-The Excel sources contained valid Date columns, so a **Data Conversion** transformation was used to convert them into **DT_DBDATE**.
-
-The Flat File source stored the date as a string:
-
-```text
-03062019
+```
+SUBSTRING(Date, 5, 4) + "-" + SUBSTRING(Date, 3, 2) + "-" + SUBSTRING(Date, 1, 2)
 ```
 
-A **Derived Column** transformation was used to rebuild the value into a SQL-compatible format.
+This converts `03062019` → `2019-06-03`, which the Data Conversion component can then cast to `DT_DBDATE`.
 
-```sql
-SUBSTRING(Date,5,4)
-+ "-"
-+ SUBSTRING(Date,3,2)
-+ "-"
-+ SUBSTRING(Date,1,2)
+#### 2b. Column Mapping
+
+Each source uses different column names for the same business fields:
+
+| Standard Field | Distributor 1 | Distributor 2 | Distributor 3 |
+|---------------|--------------|--------------|--------------|
+| `Qty` | `Qty` | `QTY` | `Quantity` |
+| `Val` | `Val` | `Sales` | `Value` |
+
+#### 2c. Data Quality — Handling Negative Values
+
+During a data quality check after the initial load, **negative values** were found in both the `Qty` and `Val` columns, which caused `Total Amount` to also go negative.
+
+**Fix applied in Derived Column transformation:**
+
 ```
-
-Result:
-
-```text
-2019-06-03
-```
-
-The reconstructed value was then converted using **Data Conversion**.
-
----
-
-### 4️⃣ Merge Sources
-
-After standardizing the schema and data types, the three data streams were merged using **Union All** into a single pipeline.
-
----
-
-### 5️⃣ Business Transformations
-
-A **Derived Column** transformation was used to create a new business metric.
-
-```text
-Total Amount = Qty × Val
-```
-
-This calculation is performed during the ETL process before loading the data.
-
----
-
-# 🧹 Data Quality
-
-While validating the loaded data, several quality issues were identified.
-
-## Issue 1 — Negative Quantity
-
-Some records contained negative quantities.
-
-Example
-
-```text
-Qty = -8
-```
-
-Solution
-
-```text
+-- Remove negatives from source columns
 ABS(Qty)
-```
-
----
-
-## Issue 2 — Negative Value
-
-Some records contained negative sales values.
-
-Example
-
-```text
-Val = -450
-```
-
-Solution
-
-```text
 ABS(Val)
-```
 
----
-
-## Issue 3 — Negative Total Amount
-
-Although Quantity and Value were converted using **ABS()**, the **Total Amount** calculation still referenced the original values.
-
-Old Expression
-
-```text
-Qty * Val
-```
-
-Updated Expression
-
-```text
+-- Calculate Total Amount using absolute values
 ABS(Qty) * ABS(Val)
 ```
 
-This guarantees that all business metrics are calculated using valid positive values.
+> ⚠️ **Important:** Simply applying `ABS()` to the source columns is not enough — the `Total Amount` expression must also use `ABS()` on both operands, otherwise it still reads the original signed values.
 
 ---
 
-# 📸 Project Screenshots
+### Step 3 — Merge (Union All)
 
-## Control Flow
-
-> Executes the initialization task before starting the ETL pipeline.
-
-![Control Flow](images/Control%20Flow.png)
+A **Union All** transformation merges the three standardized data streams into a single dataset, mapping all source columns to the common schema.
 
 ---
 
-## Data Flow
+### Step 4 — Load (OLE DB Destination)
 
-> Complete SSIS Data Flow showing extraction, transformations, Union All, and loading into SQL Server.
-
-![Data Flow](images/Data%20Flow%20Task.png)
+The merged, clean dataset is written to the **Sales Data Warehouse** table using an **OLE DB Destination** component.
 
 ---
 
-# 📊 Final Output
+## 🔁 Full Data Flow
 
-The destination SQL Server table contains the following standardized columns.
-
-| Column |
-|---------|
-| Item Code |
-| Date |
-| Qty |
-| Val |
-| Total Amount |
-
-All records are standardized, validated, and ready for reporting and analytics.
-
----
-
-# 📈 Project Outcomes
-
-✅ Consolidated data from three independent distributors.
-
-✅ Standardized different schemas into one unified model.
-
-✅ Converted multiple date formats into SQL-compatible dates.
-
-✅ Improved data quality by removing invalid negative values.
-
-✅ Calculated Total Amount during the ETL process.
-
-✅ Loaded clean and analytics-ready data into SQL Server.
-
----
-
-# 📁 Project Structure
-
-```text
-ssis-sales-etl-pipeline/
-│
-├── README.md
-├── images/
-│   ├── Control Flow.png
-│   └── Data Flow Task.png
-│
-├── SQL/
-│   └── Create_Table.sql
-│
-├── Sample Data/
-│   ├── Distributor1.xlsx
-│   ├── Distributor2.xlsx
-│   └── Distributor3.txt
-│
-└── ssis_project_etl/
+```
+[Execute SQL Task: TRUNCATE TABLE]
+            │
+            ▼
+┌───────────────────────────────────┐
+│          DATA FLOW TASK           │
+│                                   │
+│  [Dist. 1 Flat File Source]       │
+│       │                           │
+│  [Derived Column: Fix Date]       │
+│       │                           │
+│  [Data Conversion: DT_DBDATE]     │
+│       │                           │
+│  [Derived Column: ABS + Total]    │
+│       │         ┌─────────────────┤
+│  [Dist. 2 Excel Source]           │
+│       │         │                 │
+│  [Data Conversion: DT_DBDATE]     │
+│       │         │                 │
+│  [Derived Column: ABS + Total]    │
+│       │         │   ┌─────────────┤
+│                 │   │ [Dist. 3 Excel Source]
+│                 │   │      │
+│                 │   │ [Data Conversion: DT_DBDATE]
+│                 │   │      │
+│                 │   │ [Derived Column: ABS + Total]
+│                 │   │      │
+│            [Union All]◄────┘
+│                 │
+│     [OLE DB Destination]          │
+│    (Sales Data Warehouse)         │
+└───────────────────────────────────┘
 ```
 
 ---
 
-# 🎓 Key Learnings
+## 🧗 Challenges & Solutions
 
-Throughout this project, I gained hands-on experience with:
-
-- Building end-to-end ETL pipelines using SSIS
-- Integrating heterogeneous data sources
-- Data type standardization
-- Date transformation and conversion
-- Data cleansing techniques
-- Data Quality validation
-- Business rule implementation
-- SQL Server data loading
+| Challenge | Solution |
+|-----------|----------|
+| Three different file formats | Separate source connections per distributor |
+| Inconsistent column naming | Column mapping in each Data Flow path |
+| Three different date formats | Derived Column to reformat string date + Data Conversion |
+| Flat File date stored as string | `SUBSTRING()` expression to extract year, month, day |
+| Negative Qty and Val values | `ABS()` applied in Derived Column transformation |
+| Total Amount still negative after ABS on columns | Updated expression to `ABS(Qty) * ABS(Val)` |
+| Stale data on re-run | Execute SQL Task to `TRUNCATE TABLE` before load |
 
 ---
 
-# 👨‍💻 Author
+## ✅ Business Outcome
 
-**Mohamed Elakeed**
+- Single, standardized source of sales data across all distributors
+- Eliminated manual consolidation effort
+- Ensured data quality by removing invalid negative values
+- Added `Total Amount` as a calculated business metric for downstream reporting
+- Automated, repeatable pipeline that can be re-run on new data drops
 
-Aspiring **Data Engineer** passionate about building reliable ETL pipelines, data integration solutions, and scalable data platforms.
+---
 
-If you found this project useful, feel free to ⭐ star the repository.
-````
+## 🛠️ Tools & Technologies
 
+- **SQL Server Integration Services (SSIS)**
+- **Microsoft SQL Server**
+- **Excel (.xlsx)** — source files
+- **Flat File (.csv / .txt)** — source file
+- **SSIS Components used:** Flat File Source, Excel Source, Data Conversion, Derived Column, Union All, OLE DB Destination, Execute SQL Task
+
+---
+
+*DecodeLabs Data Analytics Batch 2026*
